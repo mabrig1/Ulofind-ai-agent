@@ -1,5 +1,17 @@
-import Link from 'next/link';
-import { AlertTriangle, CheckCircle, AlertCircle, Download, MessageSquare, Scale } from 'lucide-react';
+'use client';
+
+import { useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle,
+  AlertCircle,
+  Download,
+  MessageSquare,
+  Scale,
+  FileCheck,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
 
 export interface AiAnalysis {
   riskLevel: 'safe' | 'caution' | 'danger';
@@ -8,6 +20,7 @@ export interface AiAnalysis {
   greenFlags: string[];
   recommendation: string;
   nextSteps: string[];
+  documentsAnalyzed?: number;
 }
 
 interface FraudReportProps {
@@ -64,7 +77,7 @@ function CircleScore({ score, color }: { score: number; color: string }) {
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span className="text-2xl font-extrabold text-white leading-none">{score}</span>
-        <span className="text-[10px] text-gray-500 mt-0.5">/ 100</span>
+        <span className="text-[10px] text-gray-400 mt-0.5">/ 100</span>
       </div>
     </div>
   );
@@ -72,11 +85,12 @@ function CircleScore({ score, color }: { score: number; color: string }) {
 
 function downloadReport(analysis: AiAnalysis, description: string, propertyType: string) {
   const lines = [
-    'UloFind — Ada Fraud Detection Report',
-    '=====================================',
+    'UloFind — Ada Multimodal Fraud Detection Report',
+    '================================================',
     `Risk Level: ${analysis.riskLevel.toUpperCase()}`,
     `Safety Score: ${analysis.score}/100`,
     `Property Type: ${propertyType}`,
+    `Documents Visually Scanned: ${analysis.documentsAnalyzed ?? 0}`,
     '',
     'DESCRIPTION PROVIDED:',
     description,
@@ -104,30 +118,50 @@ function downloadReport(analysis: AiAnalysis, description: string, propertyType:
   URL.revokeObjectURL(url);
 }
 
-export default function FraudReport({ aiAnalysis, userDescription, propertyType }: FraudReportProps) {
-  const cfg = riskConfig[aiAnalysis.riskLevel];
+export default function FraudReport({
+  aiAnalysis,
+  userDescription,
+  propertyType,
+}: FraudReportProps) {
+  const [showLegalGuide, setShowLegalGuide] = useState(false);
+  const cfg = riskConfig[aiAnalysis.riskLevel] ?? riskConfig.caution;
+
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://ulofind.fintigen.com';
   const waText = encodeURIComponent(
-    `Ada Fraud Check Result for a ${propertyType}:\n` +
-    `Risk Level: ${aiAnalysis.riskLevel.toUpperCase()}\n` +
-    `Safety Score: ${aiAnalysis.score}/100\n\n` +
-    `Recommendation: ${aiAnalysis.recommendation}\n\n` +
-    `Checked via UloFind — https://ulofind.fintigen.com/verify`
+    `Ada Fraud Check Result for a ${propertyType}:
+` +
+      `Risk Level: ${aiAnalysis.riskLevel.toUpperCase()}
+` +
+      `Safety Score: ${aiAnalysis.score}/100
+
+` +
+      `Recommendation: ${aiAnalysis.recommendation}
+
+` +
+      `Checked via UloFind — ${siteUrl}/verify`
   );
 
   return (
-    <div className="space-y-5 animate-in fade-in duration-500">
+    <div className="space-y-5">
       {/* ── Risk badge ── */}
       <div className={`rounded-2xl border-2 p-6 text-center ${cfg.bg} ${cfg.border}`}>
         <p className={`text-2xl font-extrabold tracking-wide ${cfg.text}`}>{cfg.label}</p>
+        {(aiAnalysis.documentsAnalyzed ?? 0) > 0 && (
+          <p className="inline-flex items-center gap-1.5 text-xs text-emerald-300 bg-emerald-950/70 border border-emerald-700/60 px-3 py-1 rounded-full mt-3">
+            <FileCheck size={13} />
+            {aiAnalysis.documentsAnalyzed} uploaded document
+            {aiAnalysis.documentsAnalyzed === 1 ? '' : 's'} visually inspected by Ada
+          </p>
+        )}
         <div className="mt-4">
-          <p className="text-xs text-gray-500 uppercase tracking-widest mb-3">Safety Score</p>
+          <p className="text-xs text-gray-400 uppercase tracking-widest mb-3">Safety Score</p>
           <CircleScore score={aiAnalysis.score} color={cfg.scoreColor} />
-          <p className="text-xs text-gray-500 mt-3">
+          <p className="text-xs text-gray-400 mt-3">
             {aiAnalysis.score >= 70
-              ? 'Low fraud probability'
+              ? 'Lower fraud probability — still confirm landlord ID before paying'
               : aiAnalysis.score >= 40
-              ? 'Moderate fraud probability — verify before paying'
-              : 'High fraud probability — exercise extreme caution'}
+              ? 'Moderate fraud probability — verify documents in person before paying'
+              : 'High fraud probability — do not transfer any funds yet'}
           </p>
         </div>
       </div>
@@ -140,7 +174,10 @@ export default function FraudReport({ aiAnalysis, userDescription, propertyType 
           </h3>
           <div className="space-y-2">
             {aiAnalysis.redFlags.map((flag, i) => (
-              <div key={i} className="flex gap-3 bg-red-900/30 border border-red-800/60 rounded-xl px-4 py-3">
+              <div
+                key={i}
+                className="flex gap-3 bg-red-900/30 border border-red-800/60 rounded-xl px-4 py-3"
+              >
                 <AlertCircle size={16} className="text-red-400 mt-0.5 flex-shrink-0" />
                 <p className="text-red-200 text-sm leading-relaxed">{flag}</p>
               </div>
@@ -157,7 +194,10 @@ export default function FraudReport({ aiAnalysis, userDescription, propertyType 
           </h3>
           <div className="space-y-2">
             {aiAnalysis.greenFlags.map((flag, i) => (
-              <div key={i} className="flex gap-3 bg-green-900/30 border border-green-800/60 rounded-xl px-4 py-3">
+              <div
+                key={i}
+                className="flex gap-3 bg-green-900/30 border border-green-800/60 rounded-xl px-4 py-3"
+              >
                 <CheckCircle size={16} className="text-green-400 mt-0.5 flex-shrink-0" />
                 <p className="text-green-200 text-sm leading-relaxed">{flag}</p>
               </div>
@@ -168,41 +208,41 @@ export default function FraudReport({ aiAnalysis, userDescription, propertyType 
 
       {/* ── Ada's recommendation ── */}
       <div className="border border-gray-700 rounded-2xl p-5" style={{ backgroundColor: '#0d1f3c' }}>
-        <p className="text-xs text-gray-500 uppercase tracking-widest mb-3 flex items-center gap-2">
+        <p className="text-xs text-gray-400 uppercase tracking-widest mb-3 flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse inline-block" />
-          Ada's Recommendation
+          Ada&apos;s Recommendation
         </p>
         <p className="text-gray-200 text-sm leading-relaxed">{aiAnalysis.recommendation}</p>
       </div>
 
       {/* ── Next steps ── */}
-      <div>
-        <h3 className="text-gray-400 font-bold text-sm uppercase tracking-widest mb-3">
-          Next Steps
-        </h3>
-        <ol className="space-y-3">
-          {aiAnalysis.nextSteps.map((step, i) => (
-            <li key={i} className="flex gap-3">
-              <span
-                className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 mt-0.5"
-                style={{ backgroundColor: '#0f5132', color: '#fff' }}
-              >
-                {i + 1}
-              </span>
-              <p className="text-gray-300 text-sm leading-relaxed">{step}</p>
-            </li>
-          ))}
-        </ol>
-      </div>
+      {aiAnalysis.nextSteps.length > 0 && (
+        <div>
+          <h3 className="text-gray-400 font-bold text-sm uppercase tracking-widest mb-3">
+            Exact Next Steps
+          </h3>
+          <ol className="space-y-3">
+            {aiAnalysis.nextSteps.map((step, i) => (
+              <li key={i} className="flex gap-3">
+                <span className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 mt-0.5 bg-brand-green text-white">
+                  {i + 1}
+                </span>
+                <p className="text-gray-300 text-sm leading-relaxed">{step}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
 
-      {/* ── Bottom CTAs ── */}
+      {/* ── Bottom CTAs & Nsukka Legal Verification Guide ── */}
       <div className="border-t border-gray-800 pt-5 grid gap-3">
         <button
+          type="button"
           onClick={() => downloadReport(aiAnalysis, userDescription, propertyType)}
-          className="flex items-center justify-center gap-2 border border-gray-700 text-gray-300 py-3 rounded-xl font-medium text-sm hover:bg-white/5 transition-colors"
+          className="flex items-center justify-center gap-2 border border-gray-700 text-gray-200 py-3 rounded-xl font-medium text-sm hover:bg-white/5 transition-colors"
         >
           <Download size={16} />
-          Save this report
+          Download Report (.txt)
         </button>
         <a
           href={`https://wa.me/?text=${waText}`}
@@ -211,15 +251,51 @@ export default function FraudReport({ aiAnalysis, userDescription, propertyType 
           className="flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 text-white py-3 rounded-xl font-semibold text-sm transition-colors"
         >
           <MessageSquare size={16} />
-          Share via WhatsApp
+          Share Report on WhatsApp
         </a>
-        <Link
-          href="#lawyer-referral"
-          className="flex items-center justify-center gap-2 border border-gray-700 text-gray-400 py-3 rounded-xl font-medium text-sm hover:bg-white/5 transition-colors"
+        <button
+          type="button"
+          onClick={() => setShowLegalGuide((v) => !v)}
+          className="flex items-center justify-center gap-2 border border-gray-700 text-gray-300 py-3 rounded-xl font-medium text-sm hover:bg-white/5 transition-colors"
         >
           <Scale size={16} />
-          Talk to a Nsukka lawyer
-        </Link>
+          Nsukka Legal &amp; Official Verification Contacts
+          {showLegalGuide ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+        </button>
+
+        {showLegalGuide && (
+          <div className="rounded-xl border border-gray-700 p-4 text-xs text-gray-300 space-y-2.5 bg-slate-900/80">
+            <p className="font-bold text-white text-sm">
+              Before paying rent or key money in Nsukka:
+            </p>
+            <ul className="list-disc pl-4 space-y-1.5 leading-relaxed">
+              <li>
+                <strong>UNN Campus Shops:</strong> Confirm the original Allocation Letter directly at
+                the <em>UNN Estate / Works Department</em> or <em>Student Affairs Division</em>.
+                Never pay &ldquo;key money&rdquo; for an expired or non-transferable kiosk allocation.
+              </li>
+              <li>
+                <strong>Student Lodges (Hilltop, Odim, Onuiyi, Ede-Oballa):</strong> Speak to at
+                least two current tenants in the compound to verify who the real landlord/caretaker
+                is and confirm transformer/borehole claims.
+              </li>
+              <li>
+                <strong>Property Lawyers:</strong> Insist on a written Tenancy Agreement reviewed by
+                a practitioner verified on the{' '}
+                <a
+                  href="https://nigerianbar.org.ng/find-a-lawyer"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-green-400 underline"
+                >
+                  Nigerian Bar Association (NBA) Roll
+                </a>{' '}
+                (Nsukka Branch) and pay only into a bank account matching the verified landlord&apos;s
+                name.
+              </li>
+            </ul>
+          </div>
+        )}
       </div>
     </div>
   );

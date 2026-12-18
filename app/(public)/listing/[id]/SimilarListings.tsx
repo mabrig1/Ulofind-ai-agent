@@ -12,7 +12,7 @@ export default function SimilarListings({ category, excludeId }: Props) {
   const [listings, setListings] = useState<ListingCardProps[]>([]);
 
   useEffect(() => {
-    fetch(`/api/listings?category=${encodeURIComponent(category)}`)
+    fetch(`/api/listings?category=${encodeURIComponent(category)}&limit=6`)
       .then((r) => r.json())
       .then((d) => {
         const filtered = (d.listings ?? [])
@@ -26,10 +26,13 @@ export default function SimilarListings({ category, excludeId }: Props) {
   if (listings.length === 0) return null;
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-      {listings.map((l) => (
-        <ListingCard key={String(l._id)} {...l} _id={String(l._id)} />
-      ))}
+    <div className="mt-12">
+      <h2 className="text-xl font-extrabold text-gray-900 mb-4">Similar Listings</h2>
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
+        {listings.map((l) => (
+          <ListingCard key={String(l._id)} {...l} _id={String(l._id)} />
+        ))}
+      </div>
     </div>
   );
 }

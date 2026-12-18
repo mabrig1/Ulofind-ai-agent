@@ -1,40 +1,90 @@
 import { NextRequest, NextResponse } from 'next/server';
+import mongoose from 'mongoose';
 import { connectDB } from '@/lib/mongodb';
 import Listing from '@/models/Listing';
+import { verifyAdminRequest } from '@/lib/auth';
 
-interface Params {
-  params: { id: string };
+interface RouteContext {
+  params: Promise<{ id: string }>;
 }
 
-export async function GET(_req: NextRequest, { params }: Params) {
-  await connectDB();
+export async function GET(_req: NextRequest, { params }: RouteContext) {
+  try {
+    const { id } = await params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return NextResponse.json({ error: 'Invalid listing ID' }, { status: 400 });
+    }
 
-  const listing = await Listing.findByIdAndUpdate(
-    params.id,
-    { $inc: { views: 1 } },
-    { new: true }
-  ).lean();
+    await connectDB();
 
-  if (!listing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json(listing);
+    const listing = await Listing.findByIdAndUpdate(
+      id,
+      { $inc: { views: 1 } },
+      { new: true }
+    ).lean();
+
+    if (!listing) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+    return NextResponse.json(listing);
+  } catch (error) {
+    console.error('[GET /api/listings/[id]]', error);
+    return NextResponse.json({ error: 'Failed to fetch listing' }, { status: 500 });
+  }
 }
 
-export async function PATCH(req: NextRequest, { params }: Params) {
-  await connectDB();
-  const body = await req.json();
+export async function PATCH(req: NextRequest, { params }: RouteContext) {
+  try {
+    if (!verifyAdminRequest(req)) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
 
-  // Prevent overwriting immutable fields via PATCH
-  const { _id, postedAt, ...updates } = body;
-  void _id; void postedAt;
+    const { id } = await params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return NextResponse.json({ error: 'Invalid listing ID' }, { status: 400 });
+    }
 
-  const listing = await Listing.findByIdAndUpdate(params.id, updates, { new: true });
-  if (!listing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json(listing);
+    await connectDB();
+    const body = await req.json();
+
+    const { _id, postedAt, ...updates } = body;
+    void _id;
+    void postedAt;
+
+    const listing = await Listing.findByIdAndUpdate(id, updates, {
+      new: true,
+      runValidators: true,
+    }).lean();
+
+    if (!listing) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+    return NextResponse.json(listing);
+  } catch (error) {
+    console.error('[PATCH /api/listings/[id]]', error);
+    return NextResponse.json({ error: 'Failed to update listing' }, { status: 500 });
+  }
 }
 
-export async function DELETE(_req: NextRequest, { params }: Params) {
-  await connectDB();
-  const listing = await Listing.findByIdAndDelete(params.id);
-  if (!listing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  return NextResponse.json({ success: true });
+export async function DELETE(req: NextRequest, { params }: RouteContext) {
+  try {
+    if (!verifyAdminRequest(req)) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const { id } = await params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return NextResponse.json({ error: 'Invalid listing ID' }, { status: 400 });
+    }
+
+    await connectDB();
+    const listing = await Listing.findByIdAndDelete(id);
+    if (!listing) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error('[DELETE /api/listings/[id]]', error);
+    return NextResponse.json({ error: 'Failed to delete listing' }, { status: 500 });
+  }
 }

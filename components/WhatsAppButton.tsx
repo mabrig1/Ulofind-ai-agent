@@ -1,3 +1,5 @@
+import { formatWhatsAppNumber } from '@/lib/utils';
+
 interface WhatsAppButtonProps {
   phone: string;
   message?: string;
@@ -5,9 +7,10 @@ interface WhatsAppButtonProps {
 
 export default function WhatsAppButton({
   phone,
-  message = 'Hello, I saw your listing on Ulofind.',
+  message = 'Hello, I saw your listing on UloFind.',
 }: WhatsAppButtonProps) {
-  const url = `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
+  const normalized = formatWhatsAppNumber(phone);
+  const url = `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
 
   return (
     <a

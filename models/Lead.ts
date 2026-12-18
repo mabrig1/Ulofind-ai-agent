@@ -1,7 +1,7 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
 export interface ILead extends Document {
-  listingId: mongoose.Types.ObjectId;
+  listingId?: mongoose.Types.ObjectId;
   buyerName: string;
   buyerPhone: string;
   buyerEmail?: string;
@@ -11,13 +11,13 @@ export interface ILead extends Document {
 }
 
 const LeadSchema = new Schema<ILead>({
-  listingId: { type: Schema.Types.ObjectId, ref: 'Listing' },
-  buyerName: { type: String, required: true },
-  buyerPhone: { type: String, required: true },
-  buyerEmail: { type: String },
-  message: { type: String },
-  contacted: { type: Boolean, default: false },
-  createdAt: { type: Date, default: Date.now },
+  listingId: { type: Schema.Types.ObjectId, ref: 'Listing', index: true },
+  buyerName: { type: String, required: true, trim: true, maxlength: 100 },
+  buyerPhone: { type: String, required: true, trim: true, maxlength: 30 },
+  buyerEmail: { type: String, trim: true, maxlength: 120 },
+  message: { type: String, trim: true, maxlength: 2000 },
+  contacted: { type: Boolean, default: false, index: true },
+  createdAt: { type: Date, default: Date.now, index: true },
 });
 
 const Lead: Model<ILead> =
