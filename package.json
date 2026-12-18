@@ -15,13 +15,15 @@
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
-    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
+    "db:migrate:local": "wrangler d1 migrations apply ulofind-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply ulofind-db --remote",
+    "db:seed:local": "npm run seed && wrangler d1 execute ulofind-db --local --file=scripts/seed.sql",
+    "db:seed:remote": "npm run seed && wrangler d1 execute ulofind-db --remote --file=scripts/seed.sql"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",
-    "cloudinary": "^2.10.0",
     "lucide-react": "^1.16.0",
-    "mongoose": "^9.6.2",
     "next": "^16.5.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -34,7 +36,6 @@
     "@types/node": "^22.10.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "dotenv": "^17.4.2",
     "eslint": "^9.20.0",
     "eslint-config-next": "^16.5.3",
     "postcss": "^8.5.0",

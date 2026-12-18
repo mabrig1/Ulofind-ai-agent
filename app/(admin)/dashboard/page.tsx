@@ -110,9 +110,12 @@ export default function DashboardPage() {
       }
 
       const [statsData, listingsData, leadsData] = await Promise.all([
-        statsRes.json(),
-        listingsRes.json(),
-        leadsRes.json(),
+        statsRes.json() as Promise<{
+          kpis?: Kpis;
+          recentFraudReports?: AdminFraudReport[];
+        }>,
+        listingsRes.json() as Promise<{ listings?: AdminListing[] }>,
+        leadsRes.json() as Promise<{ leads?: AdminLead[] }>,
       ]);
 
       setKpis(statsData.kpis ?? null);
@@ -155,7 +158,7 @@ export default function DashboardPage() {
         body: JSON.stringify(updates),
       });
       if (!res.ok) throw new Error();
-      const updated = await res.json();
+      const updated = (await res.json()) as Partial<AdminListing>;
       setListings((prev) => prev.map((l) => (l._id === id ? { ...l, ...updated } : l)));
       toast.success('Listing updated');
     } catch {

@@ -1,52 +1,15 @@
 /**
- * Seed script — inserts 10 sample listings into MongoDB.
- * Run: npm run seed  (requires MONGODB_URI in .env.local)
+ * Seed script: writes SQL that inserts 10 sample listings into Cloudflare D1.
+ *
+ *   npm run seed                      # writes scripts/seed.sql
+ *   npm run db:seed:local             # loads it into the local dev database
+ *   npm run db:seed:remote            # loads it into the production database
+ *
+ * Inserts use INSERT OR IGNORE with fixed ids, so running it twice is safe.
  */
 
-import mongoose from 'mongoose';
-import * as dotenv from 'dotenv';
-import path from 'path';
-
-dotenv.config({ path: path.join(process.cwd(), '.env.local') });
-
-const MONGODB_URI = process.env.MONGODB_URI as string;
-if (!MONGODB_URI) {
-  console.error('❌  MONGODB_URI is not set in .env.local');
-  process.exit(1);
-}
-
-const ListingSchema = new mongoose.Schema({
-  category: String,
-  title: String,
-  description: String,
-  price: Number,
-  priceType: String,
-  negotiable: Boolean,
-  housingType: String,
-  furnished: Boolean,
-  nearUNN: Boolean,
-  distanceFromGate: String,
-  amenities: [String],
-  location: String,
-  campusZone: String,
-  allocationLetterAvailable: Boolean,
-  townArea: String,
-  shopType: String,
-  photos: [String],
-  agentName: String,
-  agentPhone: String,
-  agentWhatsApp: String,
-  available: Boolean,
-  featured: Boolean,
-  verified: Boolean,
-  views: Number,
-  postedAt: Date,
-  expiresAt: Date,
-});
-
-const Listing = mongoose.models.Listing ?? mongoose.model('Listing', ListingSchema);
-
-const CLOUDINARY_BASE = 'https://res.cloudinary.com/demo/image/upload/v1/samples';
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
 
 const thirtyDaysFromNow = () => {
   const d = new Date();
@@ -72,7 +35,7 @@ const seeds = [
     distanceFromGate: '5 mins from back gate',
     amenities: ['water', 'light', 'borehole', 'bathroom-inside', 'security'],
     location: 'Hilltop',
-    photos: [`${CLOUDINARY_BASE}/house.jpg`],
+    photos: [],
     agentName: 'Chukwuemeka Obi',
     agentPhone: '08012345678',
     agentWhatsApp: '2348012345678',
@@ -98,7 +61,7 @@ const seeds = [
     distanceFromGate: '3 mins from main gate',
     amenities: ['water', 'light', 'security'],
     location: 'Odim',
-    photos: [`${CLOUDINARY_BASE}/outdoor-bench.jpg`],
+    photos: [],
     agentName: 'Adaeze Nwosu',
     agentPhone: '07098765432',
     agentWhatsApp: '2347098765432',
@@ -124,7 +87,7 @@ const seeds = [
     nearUNN: false,
     amenities: ['water', 'light', 'security', 'parking', 'kitchen', 'bathroom-inside', 'fence', 'borehole'],
     location: 'Independence Layout',
-    photos: [`${CLOUDINARY_BASE}/people/kitchen-bar.jpg`],
+    photos: [],
     agentName: 'Emmanuel Eze',
     agentPhone: '08033344455',
     agentWhatsApp: '2348033344455',
@@ -150,7 +113,7 @@ const seeds = [
     nearUNN: false,
     amenities: ['water', 'light', 'borehole', 'bathroom-inside'],
     location: 'Hilltop',
-    photos: [`${CLOUDINARY_BASE}/landscapes/landscape-panorama.jpg`],
+    photos: [],
     agentName: 'Ngozi Eze',
     agentPhone: '09012233445',
     agentWhatsApp: '2349012233445',
@@ -177,7 +140,7 @@ const seeds = [
     campusZone: 'SUB',
     allocationLetterAvailable: true,
     shopType: 'Food canteen',
-    photos: [`${CLOUDINARY_BASE}/food/spices.jpg`],
+    photos: [],
     agentName: 'Ikenna Okafor',
     agentPhone: '08055667788',
     agentWhatsApp: '2348055667788',
@@ -202,7 +165,7 @@ const seeds = [
     campusZone: 'hostel-area',
     allocationLetterAvailable: true,
     shopType: 'Provision store',
-    photos: [`${CLOUDINARY_BASE}/ecommerce/accessories/shoe.png`],
+    photos: [],
     agentName: 'Chioma Ani',
     agentPhone: '08077889900',
     agentWhatsApp: '2348077889900',
@@ -227,7 +190,7 @@ const seeds = [
     campusZone: 'library-axis',
     allocationLetterAvailable: false,
     shopType: 'Stationery & printing',
-    photos: [`${CLOUDINARY_BASE}/office/desk-multitools.jpg`],
+    photos: [],
     agentName: 'Obinna Nwachukwu',
     agentPhone: '07011223344',
     agentWhatsApp: '2347011223344',
@@ -253,7 +216,7 @@ const seeds = [
     negotiable: false,
     townArea: 'ogige-market',
     shopType: 'Lock-up shop',
-    photos: [`${CLOUDINARY_BASE}/ecommerce/leather-bag.jpg`],
+    photos: [],
     agentName: 'Sunday Madu',
     agentPhone: '08099887766',
     agentWhatsApp: '2348099887766',
@@ -277,7 +240,7 @@ const seeds = [
     negotiable: true,
     townArea: 'university-road',
     shopType: 'Commercial space',
-    photos: [`${CLOUDINARY_BASE}/landscapes/avenue.jpg`],
+    photos: [],
     agentName: 'Patrick Ugwu',
     agentPhone: '09087654321',
     agentWhatsApp: '2349087654321',
@@ -301,7 +264,7 @@ const seeds = [
     negotiable: true,
     townArea: 'international-market',
     shopType: 'Container shop',
-    photos: [`${CLOUDINARY_BASE}/ecommerce/jewelry/ear-rings.jpg`],
+    photos: [],
     agentName: 'Nkechi Ibe',
     agentPhone: '08033221100',
     agentWhatsApp: '2348033221100',
@@ -314,26 +277,25 @@ const seeds = [
   },
 ];
 
-async function seed() {
-  console.log('🌱  Connecting to MongoDB…');
-  await mongoose.connect(MONGODB_URI);
-  console.log('✅  Connected.');
+type Seed = Record<string, unknown>;
 
-  const existing = await Listing.countDocuments();
-  if (existing > 0) {
-    console.log(`ℹ️   ${existing} listings already exist. Skipping seed.`);
-    console.log('    To reseed, drop the listings collection first.');
-    await mongoose.disconnect();
-    return;
-  }
-
-  console.log('📝  Inserting 10 sample listings…');
-  await Listing.insertMany(seeds);
-  console.log('✅  Done. 10 listings inserted successfully.');
-  await mongoose.disconnect();
+function sqlValue(value: unknown): string {
+  if (value === undefined || value === null) return 'NULL';
+  if (typeof value === 'boolean') return value ? '1' : '0';
+  if (typeof value === 'number') return String(value);
+  if (value instanceof Date) return sqlValue(value.toISOString());
+  if (Array.isArray(value)) return sqlValue(JSON.stringify(value));
+  return `'${String(value).replace(/'/g, "''")}'`;
 }
 
-seed().catch((err) => {
-  console.error('❌  Seed failed:', err);
-  process.exit(1);
-});
+function insertStatement(seed: Seed, index: number): string {
+  const row: Seed = { id: `seed-${String(index + 1).padStart(2, '0')}`, ...seed };
+  const columns = Object.keys(row);
+  return `INSERT OR IGNORE INTO listings (${columns.join(', ')}) VALUES (${columns
+    .map((c) => sqlValue(row[c]))
+    .join(', ')});`;
+}
+
+const out = path.join(process.cwd(), 'scripts', 'seed.sql');
+writeFileSync(out, `${seeds.map(insertStatement).join('\n')}\n`);
+console.log(`Wrote ${seeds.length} listings to ${path.relative(process.cwd(), out)}`);

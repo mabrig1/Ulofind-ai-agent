@@ -1,14 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: 'standalone',
   images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'res.cloudinary.com',
-        pathname: '/**',
-      },
-    ],
+    // Photos are served from R2 through /api/files/*; skip the image optimizer
+    // so the Worker needs no Cloudflare Images binding.
+    unoptimized: true,
   },
   async headers() {
     return [
@@ -26,4 +21,5 @@ const nextConfig = {
 
 export default nextConfig;
 
-import('@opennextjs/cloudflare').then(m => m.initOpenNextCloudflareForDev());
+// Gives `next dev` access to the D1 and R2 bindings via Wrangler.
+import('@opennextjs/cloudflare').then((m) => m.initOpenNextCloudflareForDev());

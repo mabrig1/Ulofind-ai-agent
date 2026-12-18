@@ -73,7 +73,10 @@ function ShopsContent() {
     if (tab === 'town' && townArea) params.set('townArea', townArea);
     try {
       const res = await fetch(`/api/listings?${params}`);
-      const data = await res.json();
+      const data = (await res.json()) as {
+        listings?: ListingCardProps[];
+        pagination?: { total?: number };
+      };
       setListings(data.listings ?? []);
       setTotal(data.pagination?.total ?? 0);
     } catch {

@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { Shield, Search, CheckCircle, Building2, Store } from 'lucide-react';
-import { connectDB } from '@/lib/mongodb';
-import Listing from '@/models/Listing';
+import { findListings } from '@/lib/db/listings';
 import ListingCard, { type ListingCardProps } from '@/components/ListingCard';
 import HomeSearch from '@/components/HomeSearch';
 
@@ -12,27 +11,10 @@ async function getHomeData(): Promise<{
   activeCount: number;
 }> {
   try {
-    await connectDB();
-    const activeFilter = {
-      available: true,
-      $or: [
-        { expiresAt: { $exists: false } },
-        { expiresAt: null },
-        { expiresAt: { $gt: new Date() } },
-      ],
-    };
-
-    const [featuredDocs, activeCount] = await Promise.all([
-      Listing.find(activeFilter)
-        .sort({ featured: -1, verified: -1, postedAt: -1 })
-        .limit(6)
-        .lean(),
-      Listing.countDocuments(activeFilter),
-    ]);
-
+    const { listings, total } = await findListings({ page: 1, pageSize: 6, sort: 'featured' });
     return {
-      featured: JSON.parse(JSON.stringify(featuredDocs)) as ListingCardProps[],
-      activeCount,
+      featured: listings as unknown as ListingCardProps[],
+      activeCount: total,
     };
   } catch {
     return { featured: [], activeCount: 0 };

@@ -13,7 +13,7 @@ export default function SimilarListings({ category, excludeId }: Props) {
 
   useEffect(() => {
     fetch(`/api/listings?category=${encodeURIComponent(category)}&limit=6`)
-      .then((r) => r.json())
+      .then((r) => r.json() as Promise<{ listings?: ListingCardProps[] }>)
       .then((d) => {
         const filtered = (d.listings ?? [])
           .filter((l: ListingCardProps) => String(l._id) !== excludeId)

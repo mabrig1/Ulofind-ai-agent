@@ -1,10 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import mongoose from 'mongoose';
 import Link from 'next/link';
 import { MapPin, Phone, Shield, ShieldCheck, Eye } from 'lucide-react';
-import { connectDB } from '@/lib/mongodb';
-import Listing from '@/models/Listing';
+import { getListing } from '@/lib/db/listings';
 import { formatWhatsAppNumber, formatNaira, formatLabel } from '@/lib/utils';
 import LeadForm from './LeadForm';
 import SimilarListings from './SimilarListings';
@@ -16,13 +14,9 @@ interface Props {
 }
 
 async function fetchListingById(id: string, incrementViews = false) {
-  if (!mongoose.Types.ObjectId.isValid(id)) return null;
   try {
-    await connectDB();
-    const doc = incrementViews
-      ? await Listing.findByIdAndUpdate(id, { $inc: { views: 1 } }, { new: true }).lean()
-      : await Listing.findById(id).lean();
-    return doc ? (JSON.parse(JSON.stringify(doc)) as Record<string, unknown>) : null;
+    const listing = await getListing(id, { incrementViews });
+    return listing ? (listing as unknown as Record<string, unknown>) : null;
   } catch {
     return null;
   }

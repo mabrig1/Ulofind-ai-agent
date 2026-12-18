@@ -125,7 +125,7 @@ Agent told me: ` : ''
         const fd = new FormData();
         fd.append('file', file);
         const uploadRes = await fetch('/api/upload', { method: 'POST', body: fd });
-        const uploadData = await uploadRes.json();
+        const uploadData = (await uploadRes.json()) as { url?: string; error?: string };
         if (!uploadRes.ok) {
           throw new Error(uploadData.error || 'Document upload failed');
         }
@@ -144,7 +144,7 @@ Agent told me: ` : ''
         }),
       });
 
-      const data = await res.json();
+      const data = (await res.json()) as { error?: string; aiAnalysis: AiAnalysis };
       if (!res.ok) throw new Error(data.error || 'Verification failed');
       setResult(data);
     } catch (err) {

@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import mongoose from 'mongoose';
-import { connectDB } from '@/lib/mongodb';
-import Listing from '@/models/Listing';
+import { deleteListing, getListing, updateListing } from '@/lib/db/listings';
 import { verifyAdminRequest } from '@/lib/auth';
 
 interface RouteContext {
@@ -11,18 +9,7 @@ interface RouteContext {
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
     const { id } = await params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ error: 'Invalid listing ID' }, { status: 400 });
-    }
-
-    await connectDB();
-
-    const listing = await Listing.findByIdAndUpdate(
-      id,
-      { $inc: { views: 1 } },
-      { new: true }
-    ).lean();
-
+    const listing = await getListing(id, { incrementViews: true });
     if (!listing) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
@@ -40,22 +27,12 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     }
 
     const { id } = await params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ error: 'Invalid listing ID' }, { status: 400 });
+    const body = (await req.json()) as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
     }
 
-    await connectDB();
-    const body = await req.json();
-
-    const { _id, postedAt, ...updates } = body;
-    void _id;
-    void postedAt;
-
-    const listing = await Listing.findByIdAndUpdate(id, updates, {
-      new: true,
-      runValidators: true,
-    }).lean();
-
+    const listing = await updateListing(id, body);
     if (!listing) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
@@ -73,13 +50,7 @@ export async function DELETE(req: NextRequest, { params }: RouteContext) {
     }
 
     const { id } = await params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      return NextResponse.json({ error: 'Invalid listing ID' }, { status: 400 });
-    }
-
-    await connectDB();
-    const listing = await Listing.findByIdAndDelete(id);
-    if (!listing) {
+    if (!(await deleteListing(id))) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
     return NextResponse.json({ success: true });

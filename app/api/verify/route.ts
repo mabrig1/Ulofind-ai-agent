@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
-import mongoose from 'mongoose';
-import { connectDB } from '@/lib/mongodb';
-import FraudReport, { type IAiAnalysis } from '@/models/FraudReport';
-import Listing from '@/models/Listing';
+import { createFraudReport } from '@/lib/db/fraudReports';
+import { getListing } from '@/lib/db/listings';
+import { readUpload, uploadKeyFromUrl } from '@/lib/storage';
+import { PROPERTY_TYPES, type AiAnalysis, type PropertyType } from '@/lib/types';
 
 const SYSTEM_PROMPT = `You are Ada, an expert Nigerian real estate fraud detection agent specializing in Nsukka, Enugu State properties (including UNN student lodges and shops). You analyze property documents, images, and descriptions to detect common Nigerian real estate scams including:
 - Fake landlords / unauthorized caretakers
@@ -28,31 +28,27 @@ Analyze the provided information and return ONLY a valid JSON object matching th
 
 Be specific to Nigerian and Nsukka/UNN context. Never guess safe when documents or proof of ownership are missing — err on the side of caution.`;
 
-type SupportedImageMime = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
-
-function isAllowedCloudinaryUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    return parsed.protocol === 'https:' && parsed.hostname === 'res.cloudinary.com';
-  } catch {
-    return false;
-  }
+function isPropertyType(value: string): value is PropertyType {
+  return (PROPERTY_TYPES as readonly string[]).includes(value);
 }
 
+type SupportedImageMime = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+
+/** Reads one of our R2 uploads and turns it into a Claude content block. */
 async function buildAttachmentBlock(
   url: string
 ): Promise<Anthropic.Messages.ContentBlockParam | null> {
-  if (!isAllowedCloudinaryUrl(url)) return null;
+  const key = uploadKeyFromUrl(url);
+  if (!key) return null;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) return null;
+    const file = await readUpload(key);
+    if (!file) return null;
 
-    const contentType = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-    const arrayBuf = await res.arrayBuffer();
-    if (arrayBuf.byteLength > 8 * 1024 * 1024) return null; // cap per-doc payload
-    const data = Buffer.from(arrayBuf).toString('base64');
+    const contentType = file.contentType.split(';')[0].trim().toLowerCase();
+    if (file.data.byteLength > 8 * 1024 * 1024) return null; // cap per-doc payload
+    const data = Buffer.from(file.data).toString('base64');
 
-    if (contentType === 'application/pdf' || url.toLowerCase().endsWith('.pdf')) {
+    if (contentType === 'application/pdf' || key.endsWith('.pdf')) {
       return {
         type: 'document',
         source: {
@@ -85,7 +81,7 @@ async function buildAttachmentBlock(
   }
 }
 
-function parseAiResponse(rawText: string, docsAnalyzed: number): IAiAnalysis {
+function parseAiResponse(rawText: string, docsAnalyzed: number): AiAnalysis {
   const cleaned = rawText
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
@@ -123,10 +119,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
+    const body = (await req.json()) as {
+      documentsUploaded?: unknown;
+      propertyType?: string;
+      userDescription?: string;
+      engisResult?: string;
+      listingId?: unknown;
+    };
     const { documentsUploaded, propertyType, userDescription, engisResult, listingId } = body;
 
-    if (!['housing', 'campus-shop', 'town-shop'].includes(propertyType)) {
+    if (!propertyType || !isPropertyType(propertyType)) {
       return NextResponse.json({ error: 'Valid propertyType is required' }, { status: 400 });
     }
 
@@ -134,15 +136,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Property description is required' }, { status: 400 });
     }
 
-    await connectDB();
-
     const parts: string[] = [`Property Type: ${propertyType}`];
 
-    let validListingId: mongoose.Types.ObjectId | undefined;
-    if (listingId && mongoose.Types.ObjectId.isValid(listingId)) {
-      validListingId = new mongoose.Types.ObjectId(listingId);
-      const linkedListing = await Listing.findById(validListingId).lean();
+    let validListingId: string | undefined;
+    if (typeof listingId === 'string' && listingId) {
+      const linkedListing = await getListing(listingId);
       if (linkedListing) {
+        validListingId = linkedListing._id;
         parts.push(
           `Linked UloFind Listing Context:
 ` +
@@ -208,7 +208,7 @@ ${String(engisResult).trim()}`);
 
     const aiAnalysis = parseAiResponse(textBlock.text, docsAnalyzed);
 
-    const report = await FraudReport.create({
+    const report = await createFraudReport({
       listingId: validListingId,
       documentsUploaded: urls,
       propertyType,

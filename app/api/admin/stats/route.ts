@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { connectDB } from '@/lib/mongodb';
-import Listing from '@/models/Listing';
-import Lead from '@/models/Lead';
-import FraudReport from '@/models/FraudReport';
+import { getAdminKpis } from '@/lib/db/stats';
+import { listRecentFraudReports } from '@/lib/db/fraudReports';
 import { verifyAdminRequest } from '@/lib/auth';
 
 export async function GET(req: NextRequest) {
@@ -11,45 +9,12 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    await connectDB();
-
-    const [
-      totalListings,
-      activeListings,
-      verifiedListings,
-      viewsAgg,
-      totalLeads,
-      uncontactedLeads,
-      totalFraudReports,
-      dangerFraudReports,
-      recentFraudReports,
-    ] = await Promise.all([
-      Listing.countDocuments(),
-      Listing.countDocuments({ available: true }),
-      Listing.countDocuments({ verified: true }),
-      Listing.aggregate([{ $group: { _id: null, totalViews: { $sum: '$views' } } }]),
-      Lead.countDocuments(),
-      Lead.countDocuments({ contacted: false }),
-      FraudReport.countDocuments(),
-      FraudReport.countDocuments({ 'aiAnalysis.riskLevel': 'danger' }),
-      FraudReport.find().sort({ createdAt: -1 }).limit(30).lean(),
+    const [kpis, recentFraudReports] = await Promise.all([
+      getAdminKpis(),
+      listRecentFraudReports(30),
     ]);
 
-    const totalViews = viewsAgg[0]?.totalViews ?? 0;
-
-    return NextResponse.json({
-      kpis: {
-        totalListings,
-        activeListings,
-        verifiedListings,
-        totalViews,
-        totalLeads,
-        uncontactedLeads,
-        totalFraudReports,
-        dangerFraudReports,
-      },
-      recentFraudReports,
-    });
+    return NextResponse.json({ kpis, recentFraudReports });
   } catch (error) {
     console.error('[GET /api/admin/stats]', error);
     return NextResponse.json({ error: 'Failed to load admin analytics' }, { status: 500 });

@@ -19,7 +19,7 @@ export default function SavedListingsPage() {
     }
     setLoading(true);
     fetch(`/api/listings?ids=${encodeURIComponent(savedIds.join(','))}`)
-      .then((r) => r.json())
+      .then((r) => r.json() as Promise<{ listings?: ListingCardProps[] }>)
       .then((d) => setListings(d.listings ?? []))
       .catch(() => setListings([]))
       .finally(() => setLoading(false));

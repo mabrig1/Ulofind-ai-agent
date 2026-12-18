@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import mongoose from 'mongoose';
-import { connectDB } from '@/lib/mongodb';
-import Lead from '@/models/Lead';
-import Listing from '@/models/Listing';
+import { createLead, listRecentLeads, setLeadContacted } from '@/lib/db/leads';
+import { getListing } from '@/lib/db/listings';
+import { cleanString } from '@/lib/db/sql';
 import { sendEmail } from '@/lib/resend';
 import { escapeHtml } from '@/lib/utils';
 import { verifyAdminRequest } from '@/lib/auth';
@@ -12,13 +11,7 @@ export async function GET(req: NextRequest) {
     if (!verifyAdminRequest(req)) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    await connectDB();
-    const leads = await Lead.find()
-      .sort({ createdAt: -1 })
-      .limit(100)
-      .populate('listingId', 'title category price')
-      .lean();
-    return NextResponse.json({ leads });
+    return NextResponse.json({ leads: await listRecentLeads(100) });
   } catch (error) {
     console.error('[GET /api/leads]', error);
     return NextResponse.json({ error: 'Failed to fetch leads' }, { status: 500 });
@@ -27,40 +20,30 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    await connectDB();
+    const body = (await req.json()) as Record<string, unknown> | null;
+    const buyerName = cleanString(body?.buyerName, 100);
+    const buyerPhone = cleanString(body?.buyerPhone, 30);
+    const buyerEmail = cleanString(body?.buyerEmail, 120);
+    const message = cleanString(body?.message, 2000);
 
-    const body = await req.json();
-    const { buyerName, buyerPhone, buyerEmail, message, listingId } = body;
-
-    if (!buyerName?.trim() || !buyerPhone?.trim()) {
-      return NextResponse.json(
-        { error: 'Name and phone number are required' },
-        { status: 400 }
-      );
+    if (!buyerName || !buyerPhone) {
+      return NextResponse.json({ error: 'Name and phone number are required' }, { status: 400 });
     }
 
-    let validListingId: mongoose.Types.ObjectId | undefined;
     let listingTitle = 'a listing';
     let agentEmail: string | undefined;
+    let listingId: string | undefined;
 
-    if (listingId && mongoose.Types.ObjectId.isValid(listingId)) {
-      validListingId = new mongoose.Types.ObjectId(listingId);
-      const listing = await Listing.findById(validListingId)
-        .select('title agentEmail')
-        .lean();
+    if (typeof body?.listingId === 'string' && body.listingId) {
+      const listing = await getListing(body.listingId);
       if (listing) {
+        listingId = listing._id;
         listingTitle = listing.title;
         agentEmail = listing.agentEmail;
       }
     }
 
-    const lead = await Lead.create({
-      listingId: validListingId,
-      buyerName: String(buyerName).trim(),
-      buyerPhone: String(buyerPhone).trim(),
-      buyerEmail: buyerEmail ? String(buyerEmail).trim() : undefined,
-      message: message ? String(message).trim() : undefined,
-    });
+    const lead = await createLead({ listingId, buyerName, buyerPhone, buyerEmail, message });
 
     await sendEmail({
       to: agentEmail || process.env.ADMIN_EMAIL,
@@ -90,17 +73,12 @@ export async function PATCH(req: NextRequest) {
     if (!verifyAdminRequest(req)) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    const { leadId, contacted } = await req.json();
-    if (!leadId || !mongoose.Types.ObjectId.isValid(leadId)) {
+    const { leadId, contacted } = (await req.json()) as { leadId?: unknown; contacted?: unknown };
+    if (typeof leadId !== 'string' || !leadId) {
       return NextResponse.json({ error: 'Invalid leadId' }, { status: 400 });
     }
-    await connectDB();
-    const updated = await Lead.findByIdAndUpdate(
-      leadId,
-      { contacted: Boolean(contacted) },
-      { new: true }
-    ).lean();
-    return NextResponse.json({ lead: updated });
+    const lead = await setLeadContacted(leadId, Boolean(contacted));
+    return NextResponse.json({ lead });
   } catch (error) {
     console.error('[PATCH /api/leads]', error);
     return NextResponse.json({ error: 'Failed to update lead' }, { status: 500 });

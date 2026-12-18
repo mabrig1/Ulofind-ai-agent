@@ -190,7 +190,7 @@ export default function PostPage() {
         const fd = new FormData();
         fd.append('file', photos[i]);
         const res = await fetch('/api/upload', { method: 'POST', body: fd });
-        const data = await res.json();
+        const data = (await res.json()) as { url?: string; error?: string };
         if (!res.ok) throw new Error(data.error || 'Photo upload failed');
         if (data.url) uploadedUrls.push(data.url);
       }
@@ -205,7 +205,7 @@ export default function PostPage() {
           photos: uploadedUrls,
         }),
       });
-      const data = await res.json();
+      const data = (await res.json()) as { _id?: string; error?: string };
       if (!res.ok) throw new Error(data.error || 'Could not publish listing');
       setCreatedId(String(data._id));
       toast.success('Listing published!');

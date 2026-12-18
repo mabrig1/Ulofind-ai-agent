@@ -74,7 +74,10 @@ function HousingContent() {
 
     try {
       const res = await fetch(`/api/listings?${params}`);
-      const data = await res.json();
+      const data = (await res.json()) as {
+        listings?: ListingCardProps[];
+        pagination?: { total?: number; totalPages?: number };
+      };
       setListings(data.listings ?? []);
       setTotal(data.pagination?.total ?? 0);
       setTotalPages(data.pagination?.totalPages ?? 1);

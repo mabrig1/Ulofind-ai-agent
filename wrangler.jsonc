@@ -16,17 +16,23 @@
 		"directory": ".open-next/assets",
 		"binding": "ASSETS"
 	},
-	"services": [
+	"observability": {
+		"enabled": true
+	},
+	// Listings, leads and fraud reports. Schema: migrations/.
+	"d1_databases": [
 		{
-			// Self-reference service binding, the service name must match the worker name
-			// see https://opennext.js.org/cloudflare/caching
-			"binding": "WORKER_SELF_REFERENCE",
-			"service": "ulofind-ai-agent"
+			"binding": "DB",
+			"database_name": "ulofind-db",
+			"database_id": "REPLACE_WITH_D1_DATABASE_ID",
+			"migrations_dir": "migrations"
 		}
 	],
-	"images": {
-		// Enable image optimization
-		// see https://opennext.js.org/cloudflare/howtos/image
-		"binding": "IMAGES"
-	}
+	// Uploaded listing photos and verification documents.
+	"r2_buckets": [
+		{
+			"binding": "UPLOADS",
+			"bucket_name": "ulofind-uploads"
+		}
+	]
 }
