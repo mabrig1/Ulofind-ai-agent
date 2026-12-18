@@ -1,12 +1,13 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
-interface IAiAnalysis {
+export interface IAiAnalysis {
   riskLevel: 'safe' | 'caution' | 'danger';
   score: number;
   redFlags: string[];
   greenFlags: string[];
   recommendation: string;
   nextSteps: string[];
+  documentsAnalyzed?: number;
 }
 
 export interface IFraudReport extends Document {
@@ -28,8 +29,8 @@ const FraudReportSchema = new Schema<IFraudReport>({
     enum: ['housing', 'campus-shop', 'town-shop'],
     required: true,
   },
-  userDescription: { type: String },
-  engisResult: { type: String },
+  userDescription: { type: String, maxlength: 5000 },
+  engisResult: { type: String, maxlength: 3000 },
   aiAnalysis: {
     riskLevel: { type: String, enum: ['safe', 'caution', 'danger'] },
     score: { type: Number },
@@ -37,9 +38,10 @@ const FraudReportSchema = new Schema<IFraudReport>({
     greenFlags: [{ type: String }],
     recommendation: { type: String },
     nextSteps: [{ type: String }],
+    documentsAnalyzed: { type: Number, default: 0 },
   },
   paid: { type: Boolean, default: false },
-  createdAt: { type: Date, default: Date.now },
+  createdAt: { type: Date, default: Date.now, index: true },
 });
 
 const FraudReport: Model<IFraudReport> =

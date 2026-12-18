@@ -1,28 +1,53 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import mongoose from 'mongoose';
+import Link from 'next/link';
+import { MapPin, Phone, Shield, ShieldCheck, Eye } from 'lucide-react';
 import { connectDB } from '@/lib/mongodb';
 import Listing from '@/models/Listing';
-import Link from 'next/link';
-import Image from 'next/image';
-import { MapPin, Phone, Shield } from 'lucide-react';
+import { formatWhatsAppNumber, formatNaira, formatLabel } from '@/lib/utils';
 import LeadForm from './LeadForm';
 import SimilarListings from './SimilarListings';
+import PhotoGallery from './PhotoGallery';
+import ListingActions from './ListingActions';
 
 interface Props {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }
 
-async function getListing(id: string) {
+async function fetchListingById(id: string, incrementViews = false) {
+  if (!mongoose.Types.ObjectId.isValid(id)) return null;
   try {
     await connectDB();
-    const doc = await Listing.findByIdAndUpdate(
-      id,
-      { $inc: { views: 1 } },
-      { new: true }
-    ).lean();
+    const doc = incrementViews
+      ? await Listing.findByIdAndUpdate(id, { $inc: { views: 1 } }, { new: true }).lean()
+      : await Listing.findById(id).lean();
     return doc ? (JSON.parse(JSON.stringify(doc)) as Record<string, unknown>) : null;
   } catch {
     return null;
   }
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { id } = await params;
+  const listing = await fetchListingById(id, false);
+  if (!listing) return { title: 'Listing Not Found' };
+
+  const title = `${listing.title as string} — ${formatNaira(listing.price as number)}`;
+  const description =
+    (listing.description as string)?.slice(0, 155) ||
+    `View ${listing.title as string} in Nsukka on UloFind.`;
+  const photos = (listing.photos as string[]) ?? [];
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      images: photos.length > 0 ? [{ url: photos[0] }] : undefined,
+    },
+  };
 }
 
 function WaIcon() {
@@ -34,95 +59,105 @@ function WaIcon() {
 }
 
 export default async function ListingDetailPage({ params }: Props) {
-  const listing = await getListing(params.id);
+  const { id } = await params;
+  const listing = await fetchListingById(id, true);
   if (!listing) notFound();
 
   const photos = (listing.photos as string[]) ?? [];
-  const waNumber = ((listing.agentWhatsApp as string) ?? (listing.agentPhone as string)).replace(/\D/g, '');
-  const waLink = `https://wa.me/${waNumber}?text=${encodeURIComponent(`Hi, I'm interested in "${listing.title}" on UloFind.`)}`;
-  const displayLocation = (listing.location ?? listing.campusZone ?? listing.townArea ?? '') as string;
-  const isShop = (listing.category as string).includes('shop');
+  const waNumber = formatWhatsAppNumber(
+    (listing.agentWhatsApp as string) || (listing.agentPhone as string)
+  );
+  const waLink = `https://wa.me/${waNumber}?text=${encodeURIComponent(
+    `Hi, I'm interested in "${listing.title}" listed on UloFind.`
+  )}`;
+
+  const rawLocation = (listing.location ?? listing.campusZone ?? listing.townArea ?? '') as string;
+  const displayLocation = formatLabel(rawLocation);
+  const category = listing.category as string;
+  const isShop = category.includes('shop');
 
   const detailRows = [
-    listing.housingType ? ['Type', listing.housingType] : null,
-    listing.campusZone ? ['Campus Zone', listing.campusZone] : null,
-    listing.townArea ? ['Town Area', listing.townArea] : null,
+    listing.housingType ? ['Housing Type', formatLabel(listing.housingType as string)] : null,
+    listing.campusZone ? ['UNN Campus Zone', formatLabel(listing.campusZone as string)] : null,
+    listing.townArea ? ['Town Area', formatLabel(listing.townArea as string)] : null,
     listing.location ? ['Location', listing.location] : null,
-    listing.nearUNN ? ['Near UNN', 'Yes ✓'] : null,
+    listing.nearUNN ? ['Near UNN Campus', 'Yes ✓'] : null,
     listing.furnished ? ['Furnished', 'Yes ✓'] : null,
     listing.distanceFromGate ? ['Distance from Gate', listing.distanceFromGate] : null,
     listing.negotiable ? ['Negotiable', 'Yes'] : null,
-    listing.allocationLetterAvailable ? ['Allocation Letter', 'Available ✓'] : null,
+    listing.allocationLetterAvailable ? ['UNN Allocation Letter', 'Available ✓'] : null,
     listing.shopType ? ['Shop Type', listing.shopType] : null,
   ].filter(Boolean) as [string, unknown][];
 
-  return (
-    <main className="max-w-4xl mx-auto px-4 py-6">
-      {/* Breadcrumb */}
-      <nav className="text-xs text-gray-400 mb-5 flex gap-1 flex-wrap">
-        <Link href="/" className="hover:underline">Home</Link>
-        <span>/</span>
-        <Link href={isShop ? '/shops' : '/housing'} className="hover:underline capitalize">
-          {(listing.category as string).replace(/-/g, ' ')}
-        </Link>
-        <span>/</span>
-        <span className="text-gray-600 truncate max-w-[180px]">{listing.title as string}</span>
-      </nav>
+  const verifyUrl = `/verify?listingId=${encodeURIComponent(String(listing._id))}&type=${encodeURIComponent(category)}&title=${encodeURIComponent(String(listing.title))}`;
 
-      <div className="grid md:grid-cols-3 gap-6">
+  return (
+    <main className="max-w-5xl mx-auto px-4 py-6">
+      {/* Breadcrumb + Save/Share */}
+      <div className="flex items-center justify-between gap-3 flex-wrap mb-5">
+        <nav className="text-xs text-gray-400 flex gap-1.5 flex-wrap items-center">
+          <Link href="/" className="hover:underline">
+            Home
+          </Link>
+          <span>/</span>
+          <Link href={isShop ? `/shops?category=${category}` : '/housing'} className="hover:underline capitalize">
+            {category.replace(/-/g, ' ')}
+          </Link>
+          <span>/</span>
+          <span className="text-gray-600 truncate max-w-[200px]">{listing.title as string}</span>
+        </nav>
+
+        <ListingActions listingId={String(listing._id)} title={listing.title as string} />
+      </div>
+
+      {!listing.available && (
+        <div className="mb-5 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold text-center">
+          This property has been marked as TAKEN and is no longer available.
+        </div>
+      )}
+
+      <div className="grid md:grid-cols-3 gap-7">
         {/* ── Left col: media + details ── */}
         <div className="md:col-span-2 space-y-6">
+          <PhotoGallery photos={photos} title={listing.title as string} />
 
-          {/* Photo gallery */}
-          {photos.length > 0 ? (
-            <div className="space-y-2">
-              <div className="relative aspect-video rounded-2xl overflow-hidden bg-gray-100">
-                <Image
-                  src={photos[0]}
-                  alt={listing.title as string}
-                  fill
-                  className="object-cover"
-                  priority
-                />
-              </div>
-              {photos.length > 1 && (
-                <div className="grid grid-cols-4 gap-2">
-                  {photos.slice(1, 5).map((p, i) => (
-                    <div key={i} className="relative aspect-square rounded-xl overflow-hidden bg-gray-100">
-                      <Image src={p} alt={`Photo ${i + 2}`} fill className="object-cover" />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="aspect-video rounded-2xl bg-gray-100 flex items-center justify-center text-gray-300 text-sm">
-              No photos
-            </div>
-          )}
-
-          {/* Title + price */}
+          {/* Title + badges + price */}
           <div>
-            <h1 className="text-2xl font-extrabold text-gray-900 leading-tight">
+            <div className="flex flex-wrap items-center gap-2 mb-2">
+              {Boolean(listing.verified) && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                  <ShieldCheck size={13} /> UloFind Verified
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1 text-xs text-gray-400">
+                <Eye size={13} /> {Number(listing.views || 0).toLocaleString()} views
+              </span>
+            </div>
+
+            <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 leading-tight">
               {listing.title as string}
             </h1>
+
             {displayLocation && (
-              <div className="flex items-center gap-1 text-gray-500 text-sm mt-1">
-                <MapPin size={14} />
-                <span>{displayLocation}</span>
+              <div className="flex items-center gap-1.5 text-gray-500 text-sm mt-1.5">
+                <MapPin size={15} />
+                <span>{displayLocation}, Nsukka</span>
               </div>
             )}
-            <p className="text-3xl font-extrabold mt-3" style={{ color: '#0f5132' }}>
-              ₦{(listing.price as number).toLocaleString()}
-              <span className="text-base font-normal text-gray-400 ml-1">
+
+            <div className="flex items-baseline gap-2 mt-3 flex-wrap">
+              <p className="text-3xl font-extrabold text-brand-green">
+                {formatNaira(listing.price as number)}
+              </p>
+              <span className="text-base text-gray-400">
                 /{listing.priceType === 'per-year' ? 'per year' : 'per month'}
               </span>
-            </p>
-            {Boolean(listing.negotiable) && (
-              <span className="inline-block mt-1 text-xs text-green-700 bg-green-50 px-2 py-0.5 rounded-full">
-                Negotiable
-              </span>
-            )}
+              {Boolean(listing.negotiable) && (
+                <span className="text-xs font-semibold text-green-700 bg-green-50 px-2.5 py-0.5 rounded-full">
+                  Negotiable
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Description */}
@@ -136,22 +171,27 @@ export default async function ListingDetailPage({ params }: Props) {
           )}
 
           {/* Details table */}
-          {detailRows.length > 0 && (
+          {(detailRows.length > 0 || ((listing.amenities as string[]) ?? []).length > 0) && (
             <div>
               <h2 className="font-bold text-gray-900 mb-3">Property Details</h2>
-              <div className="rounded-2xl border border-gray-100 divide-y divide-gray-50 overflow-hidden">
+              <div className="rounded-2xl border border-gray-100 divide-y divide-gray-50 overflow-hidden bg-white">
                 {detailRows.map(([key, val]) => (
                   <div key={key} className="flex justify-between px-4 py-2.5 text-sm">
-                    <span className="text-gray-400">{key}</span>
-                    <span className="font-medium text-gray-900 capitalize text-right">{String(val)}</span>
+                    <span className="text-gray-500">{key}</span>
+                    <span className="font-medium text-gray-900 text-right">{String(val)}</span>
                   </div>
                 ))}
-                {(listing.amenities as string[])?.length > 0 && (
+                {((listing.amenities as string[]) ?? []).length > 0 && (
                   <div className="px-4 py-3 text-sm">
-                    <span className="text-gray-400 block mb-2">Amenities</span>
+                    <span className="text-gray-500 block mb-2">Amenities</span>
                     <div className="flex flex-wrap gap-1.5">
                       {(listing.amenities as string[]).map((a) => (
-                        <span key={a} className="bg-green-50 text-green-700 text-xs px-2 py-0.5 rounded-full">{a}</span>
+                        <span
+                          key={a}
+                          className="bg-green-50 text-brand-green text-xs font-medium px-2.5 py-1 rounded-full capitalize"
+                        >
+                          {a.replace(/-/g, ' ')}
+                        </span>
                       ))}
                     </div>
                   </div>
@@ -160,53 +200,52 @@ export default async function ListingDetailPage({ params }: Props) {
             </div>
           )}
 
-          {/* Verify CTA */}
+          {/* Contextual Verify CTA */}
           <Link
-            href="/verify"
-            className="flex items-start gap-3 p-4 rounded-2xl border-2 border-yellow-200 bg-yellow-50 hover:bg-yellow-100 transition-colors"
+            href={verifyUrl}
+            className="flex items-start gap-3 p-4 rounded-2xl border-2 border-amber-200 bg-amber-50 hover:bg-amber-100/80 transition-colors"
           >
-            <Shield size={20} className="text-yellow-600 mt-0.5 flex-shrink-0" />
+            <Shield size={22} className="text-amber-600 mt-0.5 flex-shrink-0" />
             <div>
-              <p className="font-semibold text-yellow-800 text-sm">
-                Verify this property before paying
+              <p className="font-bold text-amber-900 text-sm">
+                Verify &ldquo;{listing.title as string}&rdquo; with Ada AI before paying
               </p>
-              <p className="text-xs text-yellow-600 mt-0.5">
-                Use Ada AI to check for fraud signals specific to Nsukka →
+              <p className="text-xs text-amber-700 mt-0.5">
+                Upload the tenancy agreement or allocation letter to scan for Nsukka scam patterns →
               </p>
             </div>
           </Link>
         </div>
 
-        {/* ── Right col: contact ── */}
+        {/* ── Right col: contact card ── */}
         <div>
-          <div
-            className="border border-gray-100 rounded-2xl p-5 shadow-sm sticky top-20"
-          >
+          <div className="border border-gray-100 rounded-2xl p-5 shadow-sm sticky top-20 bg-white">
             <p className="text-xs text-gray-400 uppercase tracking-wide mb-1">Listed by</p>
             <p className="font-bold text-gray-900 text-lg">{listing.agentName as string}</p>
 
-            <div className="flex flex-col gap-2 mt-4">
+            <div className="flex flex-col gap-2.5 mt-4">
               <a
                 href={`tel:${listing.agentPhone as string}`}
-                className="flex items-center justify-center gap-2 border-2 py-2.5 rounded-xl font-semibold text-sm transition-colors hover:bg-gray-50"
-                style={{ borderColor: '#0f5132', color: '#0f5132' }}
+                className="flex items-center justify-center gap-2 border-2 border-brand-green text-brand-green py-2.5 rounded-xl font-semibold text-sm transition-colors hover:bg-green-50"
               >
                 <Phone size={16} />
                 {listing.agentPhone as string}
               </a>
-              <a
-                href={waLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2 text-white py-2.5 rounded-xl font-semibold text-sm hover:opacity-90 transition-opacity bg-green-500"
-              >
-                <WaIcon />
-                WhatsApp Agent
-              </a>
+              {waNumber && (
+                <a
+                  href={waLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-center gap-2 text-white py-2.5 rounded-xl font-semibold text-sm hover:bg-green-600 transition-colors bg-green-500"
+                >
+                  <WaIcon />
+                  Chat on WhatsApp
+                </a>
+              )}
             </div>
 
             <div className="mt-5 border-t border-gray-100 pt-5">
-              <p className="text-sm font-bold text-gray-900 mb-3">Send a message</p>
+              <p className="text-sm font-bold text-gray-900 mb-3">Send an inquiry</p>
               <LeadForm listingId={String(listing._id)} listingTitle={listing.title as string} />
             </div>
           </div>
@@ -214,10 +253,7 @@ export default async function ListingDetailPage({ params }: Props) {
       </div>
 
       {/* Similar listings */}
-      <div className="mt-10">
-        <h2 className="text-xl font-extrabold text-gray-900 mb-4">Similar Listings</h2>
-        <SimilarListings category={listing.category as string} excludeId={String(listing._id)} />
-      </div>
+      <SimilarListings category={category} excludeId={String(listing._id)} />
     </main>
   );
 }

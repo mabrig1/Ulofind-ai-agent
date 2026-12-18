@@ -1,6 +1,10 @@
+'use client';
+
 import Link from 'next/link';
 import Image from 'next/image';
-import { MapPin } from 'lucide-react';
+import { MapPin, Heart, ShieldCheck, Sparkles } from 'lucide-react';
+import { formatWhatsAppNumber, formatNaira, formatLabel } from '@/lib/utils';
+import { useSaved } from './SavedContext';
 
 export interface ListingCardProps {
   _id: string;
@@ -18,12 +22,14 @@ export interface ListingCardProps {
   agentWhatsApp?: string;
   available?: boolean;
   nearUNN?: boolean;
+  verified?: boolean;
+  featured?: boolean;
 }
 
 const badgeStyle: Record<string, string> = {
   housing: 'bg-green-100 text-green-800',
   'campus-shop': 'bg-blue-100 text-blue-800',
-  'town-shop': 'bg-yellow-100 text-yellow-800',
+  'town-shop': 'bg-amber-100 text-amber-800',
 };
 
 const categoryLabel: Record<string, string> = {
@@ -56,19 +62,25 @@ export default function ListingCard({
   agentWhatsApp,
   available = true,
   nearUNN,
+  verified,
+  featured,
 }: ListingCardProps) {
-  const displayLocation = location ?? campusZone ?? townArea ?? '';
-  const waNumber = (agentWhatsApp ?? agentPhone).replace(/\D/g, '');
+  const { isSaved, toggleSaved } = useSaved();
+  const saved = isSaved(String(_id));
+
+  const rawLoc = location || campusZone || townArea || '';
+  const displayLocation = formatLabel(rawLoc);
+  const waNumber = formatWhatsAppNumber(agentWhatsApp || agentPhone);
   const waLink = `https://wa.me/${waNumber}?text=${encodeURIComponent(
     `Hi, I saw "${title}" on UloFind and I'm interested.`
   )}`;
   const photoUrl = photos?.[0];
 
   return (
-    <div className="relative border border-gray-100 rounded-2xl overflow-hidden bg-white hover:shadow-lg transition-shadow flex flex-col">
+    <div className="group relative border border-gray-100 rounded-2xl overflow-hidden bg-white hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 flex flex-col">
       {/* TAKEN overlay */}
       {!available && (
-        <div className="absolute inset-0 bg-black/60 z-10 flex items-center justify-center rounded-2xl">
+        <div className="absolute inset-0 bg-black/60 z-20 flex items-center justify-center rounded-2xl">
           <span className="text-white font-extrabold text-2xl tracking-[6px] border-4 border-white px-4 py-1 rounded rotate-[-12deg]">
             TAKEN
           </span>
@@ -76,47 +88,84 @@ export default function ListingCard({
       )}
 
       {/* Photo */}
-      <div className="relative aspect-video bg-gray-100 flex-shrink-0">
+      <div className="relative aspect-video bg-gray-100 flex-shrink-0 overflow-hidden">
         {photoUrl ? (
           <Image
             src={photoUrl}
             alt={title}
             fill
-            className="object-cover"
+            className="object-cover group-hover:scale-105 transition-transform duration-300"
             sizes="(max-width: 640px) 50vw, 33vw"
           />
         ) : (
-          <div className="flex items-center justify-center h-full text-gray-300 text-xs">
-            No photo
+          <div className="flex items-center justify-center h-full text-gray-400 text-xs">
+            No photo uploaded
           </div>
         )}
-        {nearUNN && (
-          <span
-            className="absolute top-2 right-2 text-white text-[10px] font-bold px-2 py-0.5 rounded-full"
-            style={{ backgroundColor: '#0f5132' }}
-          >
-            Near UNN
-          </span>
-        )}
+
+        {/* Top-left badges */}
+        <div className="absolute top-2 left-2 flex flex-wrap gap-1">
+          {featured && (
+            <span className="bg-brand-gold text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-0.5 shadow-sm">
+              <Sparkles size={10} /> Featured
+            </span>
+          )}
+          {nearUNN && (
+            <span className="bg-brand-green text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm">
+              Near UNN
+            </span>
+          )}
+        </div>
+
+        {/* Save button */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            toggleSaved(String(_id));
+          }}
+          aria-label={saved ? 'Remove from saved' : 'Save listing'}
+          className="absolute top-2 right-2 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-white shadow flex items-center justify-center transition-transform active:scale-90"
+        >
+          <Heart
+            size={15}
+            className={saved ? 'fill-red-500 text-red-500' : 'text-gray-600'}
+          />
+        </button>
       </div>
 
       {/* Body */}
-      <div className="p-3 flex flex-col gap-1.5 flex-1">
-        <span className={`self-start text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${badgeStyle[category]}`}>
-          {housingType ?? categoryLabel[category]}
-        </span>
+      <div className="p-3.5 flex flex-col gap-1.5 flex-1">
+        <div className="flex items-center justify-between gap-1">
+          <span
+            className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+              badgeStyle[category] ?? 'bg-gray-100 text-gray-700'
+            }`}
+          >
+            {housingType ? formatLabel(housingType) : categoryLabel[category]}
+          </span>
+          {verified && (
+            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+              <ShieldCheck size={11} /> Verified
+            </span>
+          )}
+        </div>
 
-        <h3 className="font-bold text-gray-900 text-sm leading-snug line-clamp-2">{title}</h3>
+        <Link href={`/listing/${_id}`} className="hover:underline">
+          <h3 className="font-bold text-gray-900 text-sm leading-snug line-clamp-2">
+            {title}
+          </h3>
+        </Link>
 
         {displayLocation && (
-          <div className="flex items-center gap-1 text-gray-400 text-xs">
-            <MapPin size={11} />
+          <div className="flex items-center gap-1 text-gray-500 text-xs">
+            <MapPin size={12} className="flex-shrink-0 text-gray-400" />
             <span className="truncate">{displayLocation}</span>
           </div>
         )}
 
-        <p className="font-extrabold text-base" style={{ color: '#0f5132' }}>
-          ₦{price.toLocaleString()}
+        <p className="font-extrabold text-base text-brand-green mt-0.5">
+          {formatNaira(price)}
           <span className="text-xs font-normal text-gray-400 ml-1">
             /{priceType === 'per-year' ? 'yr' : 'mo'}
           </span>
@@ -124,24 +173,26 @@ export default function ListingCard({
 
         <p className="text-xs text-gray-400 truncate">Agent: {agentName}</p>
 
-        {/* Buttons */}
-        <div className="flex gap-2 mt-auto pt-2">
+        {/* Action buttons */}
+        <div className="flex gap-2 mt-auto pt-2.5">
           <Link
             href={`/listing/${_id}`}
-            className="flex-1 text-center text-xs font-semibold text-white py-2 rounded-lg hover:opacity-90 transition-opacity"
-            style={{ backgroundColor: '#0f5132' }}
+            className="flex-1 text-center text-xs font-semibold text-white py-2 rounded-xl hover:opacity-90 transition-opacity bg-brand-green"
           >
             View Details
           </Link>
-          <a
-            href={waLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="bg-green-500 hover:bg-green-600 text-white px-3 py-2 rounded-lg flex items-center transition-colors"
-            aria-label="WhatsApp"
-          >
-            <WaIcon />
-          </a>
+          {waNumber && (
+            <a
+              href={waLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="bg-green-500 hover:bg-green-600 text-white px-3 py-2 rounded-xl flex items-center transition-colors"
+              aria-label="Chat on WhatsApp"
+              title="Chat on WhatsApp"
+            >
+              <WaIcon />
+            </a>
+          )}
         </div>
       </div>
     </div>

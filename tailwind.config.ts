@@ -14,7 +14,12 @@ const config: Config = {
         brand: {
           green: "#0f5132",
           gold: "#d4a017",
+          navy: "#0a1628",
         },
+      },
+      fontFamily: {
+        sans: ["var(--font-geist-sans)", "Arial", "Helvetica", "sans-serif"],
+        mono: ["var(--font-geist-mono)", "monospace"],
       },
     },
   },
